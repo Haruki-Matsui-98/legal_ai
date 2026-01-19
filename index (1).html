@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>交通事故事案相談ボット</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --primary-50: #eff6ff; --primary-100: #dbeafe; --primary-200: #bfdbfe; --primary-300: #93c5fd; --primary-400: #60a5fa; --primary-500: #3b82f6; --primary-600: #2563eb; --primary-700: #1d4ed8;
+      --slate-50: #f8fafc; --slate-100: #f1f5f9; --slate-200: #e2e8f0; --slate-300: #cbd5e1; --slate-400: #94a3b8; --slate-500: #64748b; --slate-600: #475569; --slate-700: #334155; --slate-800: #1e293b; --slate-900: #0f172a;
+      --success: #10b981; --warning: #f59e0b; --error: #ef4444;
+      --font-sans: 'Noto Sans JP', -apple-system, sans-serif;
+    }
+    body { font-family: var(--font-sans); background: var(--slate-100); color: var(--slate-800); line-height: 1.6; }
+    
+    /* Voice Modal */
+    .voice-modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; backdrop-filter: blur(4px); }
+    .voice-modal { background: white; border-radius: 24px; padding: 2rem; width: 90%; max-width: 400px; position: relative; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+    .voice-modal-close { position: absolute; top: 1rem; right: 1rem; background: var(--slate-100); border: none; padding: 0.5rem; border-radius: 8px; cursor: pointer; color: var(--slate-500); }
+    .voice-modal-close:hover { background: var(--slate-200); }
+    .voice-modal-content { text-align: center; }
+    .voice-modal-content h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; }
+    .voice-icon { width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg, var(--primary-500), var(--primary-600)); display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; position: relative; }
+    .voice-icon svg { width: 32px; height: 32px; color: white; }
+    .voice-icon.listening { animation: pulse-icon 1.5s ease-in-out infinite; }
+    .voice-icon.error { background: linear-gradient(135deg, var(--error), #dc2626); }
+    @keyframes pulse-icon { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    .pulse-rings { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    .pulse-ring { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80px; height: 80px; border: 2px solid var(--primary-400); border-radius: 50%; animation: pulse-ring 1.5s ease-out infinite; }
+    .pulse-ring:nth-child(2) { animation-delay: 0.3s; }
+    .pulse-ring:nth-child(3) { animation-delay: 0.6s; }
+    @keyframes pulse-ring { 0% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.8); opacity: 0; } }
+    .transcript-area { min-height: 80px; padding: 1rem; background: var(--slate-50); border-radius: 12px; margin: 1rem 0; }
+    .transcript-text { font-size: 1.125rem; color: var(--slate-800); line-height: 1.6; text-align: left; }
+    .transcript-text .interim { color: var(--slate-400); }
+    .transcript-placeholder { color: var(--slate-400); font-size: 1rem; }
+    .error-text { color: var(--error); font-size: 0.9375rem; margin: 1rem 0; line-height: 1.5; }
+    .voice-modal-actions { display: flex; gap: 0.75rem; justify-content: center; margin-top: 1.5rem; flex-wrap: wrap; }
+    .btn-primary, .btn-secondary, .btn-stop, .btn-confirm { padding: 0.75rem 1.5rem; border-radius: 12px; font-size: 0.9375rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem; transition: all 0.2s; border: none; }
+    .btn-primary { background: var(--primary-600); color: white; }
+    .btn-primary:hover { background: var(--primary-700); }
+    .btn-secondary { background: white; color: var(--slate-700); border: 1px solid var(--slate-200); }
+    .btn-secondary:hover { background: var(--slate-50); }
+    .btn-stop { background: var(--error); color: white; }
+    .btn-stop:hover { background: #dc2626; }
+    .btn-confirm { background: var(--success); color: white; }
+    .btn-confirm:hover { background: #059669; }
+    
+    /* Login */
+    .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--primary-700), var(--slate-900)); padding: 2rem; }
+    .login-card { background: white; border-radius: 20px; padding: 2.5rem; width: 100%; max-width: 400px; }
+    .login-header { text-align: center; margin-bottom: 2rem; }
+    .login-header svg { width: 48px; height: 48px; color: var(--primary-600); margin-bottom: 1rem; }
+    .login-header h1 { font-size: 1.5rem; font-weight: 700; }
+    .login-header p { color: var(--slate-500); }
+    .form-group { margin-bottom: 1.25rem; }
+    .form-group label { display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.5rem; }
+    .form-group input { width: 100%; padding: 0.75rem 1rem; border: 1px solid var(--slate-200); border-radius: 10px; font-size: 1rem; }
+    .form-group input:focus { outline: none; border-color: var(--primary-400); }
+    .error-message { background: #fef2f2; color: #dc2626; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; margin-bottom: 1rem; }
+    .submit-btn { width: 100%; padding: 0.875rem; background: var(--primary-600); color: white; border: none; border-radius: 10px; font-size: 1rem; font-weight: 500; cursor: pointer; }
+    .submit-btn:hover { background: var(--primary-700); }
+    .login-footer { text-align: center; margin-top: 1.5rem; }
+    .login-footer button { background: none; border: none; color: var(--primary-600); cursor: pointer; }
+    .demo-info { margin-top: 1.5rem; padding: 1rem; background: var(--slate-50); border-radius: 8px; text-align: center; }
+    .demo-info p { font-size: 0.75rem; color: var(--slate-500); }
+    .demo-info code { font-size: 0.8125rem; color: var(--slate-700); }
+    
+    /* Client Chat */
+    .client-chat-container { display: flex; flex-direction: column; height: 100vh; background: linear-gradient(135deg, var(--primary-700), var(--slate-900)); }
+    .client-chat-header { background: rgba(255,255,255,0.03); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.1); padding: 1rem 1.5rem; }
+    .header-content { max-width: 900px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+    .header-logo { display: flex; align-items: center; gap: 0.75rem; color: white; font-weight: 600; font-size: 1.125rem; }
+    .header-logo svg { color: var(--primary-400); }
+    .switch-view-btn { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: white; font-size: 0.875rem; cursor: pointer; }
+    .switch-view-btn:hover { background: rgba(255,255,255,0.15); }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 2rem 1.5rem; max-width: 900px; margin: 0 auto; width: 100%; }
+    .message { display: flex; gap: 1rem; margin-bottom: 1.5rem; animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .message.user { justify-content: flex-end; }
+    .message-avatar { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--primary-500), var(--primary-600)); display: flex; align-items: center; justify-content: center; color: white; flex-shrink: 0; }
+    .message-content { max-width: 70%; }
+    .message.user .message-content { background: var(--primary-600); color: white; padding: 1rem 1.25rem; border-radius: 16px 16px 4px 16px; }
+    .message.assistant .message-content { background: rgba(255,255,255,0.95); color: var(--slate-800); padding: 1rem 1.25rem; border-radius: 16px 16px 16px 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .message-text { white-space: pre-wrap; font-size: 0.9375rem; line-height: 1.7; }
+    .message-files { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+    .file-chip { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.75rem; background: rgba(0,0,0,0.05); border-radius: 6px; font-size: 0.8125rem; }
+    .file-chip svg { width: 14px; height: 14px; }
+    .typing-indicator { display: flex; gap: 4px; padding: 0.5rem 0; }
+    .typing-indicator span { width: 8px; height: 8px; background: var(--slate-400); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out; }
+    .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+    .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    .chat-input-area { background: rgba(255,255,255,0.03); backdrop-filter: blur(20px); border-top: 1px solid rgba(255,255,255,0.1); padding: 1rem 1.5rem; }
+    .uploaded-files-preview { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; max-width: 900px; margin-left: auto; margin-right: auto; }
+    .file-preview-chip { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.75rem; background: rgba(255,255,255,0.1); border-radius: 6px; color: white; font-size: 0.8125rem; }
+    .file-preview-chip button { background: none; border: none; color: rgba(255,255,255,0.7); cursor: pointer; }
+    .input-container { display: flex; align-items: flex-end; gap: 0.75rem; max-width: 900px; margin: 0 auto; background: rgba(255,255,255,0.95); border-radius: 16px; padding: 0.5rem; box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+    .input-container textarea { flex: 1; border: none; background: transparent; padding: 0.75rem; font-size: 1rem; font-family: var(--font-sans); resize: none; min-height: 24px; max-height: 150px; line-height: 1.5; }
+    .input-container textarea:focus { outline: none; }
+    .input-container textarea::placeholder { color: var(--slate-400); }
+    .upload-btn, .voice-btn, .send-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: 12px; cursor: pointer; transition: all 0.2s; }
+    .upload-btn { background: var(--slate-100); color: var(--slate-500); }
+    .upload-btn:hover { background: var(--slate-200); }
+    .voice-btn { background: linear-gradient(135deg, var(--primary-500), var(--primary-600)); color: white; }
+    .voice-btn:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); }
+    .send-btn { background: var(--primary-600); color: white; }
+    .send-btn:hover:not(:disabled) { background: var(--primary-700); }
+    .send-btn:disabled { background: var(--slate-200); color: var(--slate-400); cursor: not-allowed; }
+    .input-hint { text-align: center; font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 0.5rem; }
+    
+    /* Dashboard */
+    .lawyer-dashboard { display: flex; min-height: 100vh; background: var(--slate-50); }
+    .dashboard-sidebar { width: 220px; background: linear-gradient(180deg, var(--primary-700), var(--slate-900)); padding: 1.5rem 1rem; display: flex; flex-direction: column; position: fixed; height: 100vh; }
+    .sidebar-header { display: flex; align-items: center; gap: 0.5rem; color: white; font-weight: 600; font-size: 0.9375rem; padding-bottom: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 1rem; }
+    .sidebar-nav { flex: 1; display: flex; flex-direction: column; gap: 0.25rem; }
+    .nav-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; color: rgba(255,255,255,0.7); text-decoration: none; border-radius: 8px; font-size: 0.875rem; }
+    .nav-item:hover { background: rgba(255,255,255,0.1); color: white; }
+    .nav-item.active { background: rgba(255,255,255,0.15); color: white; }
+    .sidebar-user { padding: 0.75rem 0; border-top: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; }
+    .user-name { color: white; font-size: 0.8125rem; }
+    .logout-btn { background: rgba(255,255,255,0.1); border: none; color: white; padding: 0.375rem; border-radius: 6px; cursor: pointer; }
+    .sidebar-footer { padding-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.1); }
+    .sidebar-footer .switch-view-btn { width: 100%; justify-content: center; font-size: 0.8125rem; padding: 0.5rem; }
+    .dashboard-main { flex: 1; margin-left: 220px; padding: 1.5rem; }
+    .main-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
+    .main-header h1 { font-size: 1.5rem; font-weight: 700; }
+    .header-actions { display: flex; gap: 0.75rem; align-items: center; }
+    .search-box { display: flex; align-items: center; gap: 0.5rem; background: white; border: 1px solid var(--slate-200); border-radius: 8px; padding: 0.5rem 0.75rem; }
+    .search-box input { border: none; background: transparent; font-size: 0.875rem; width: 120px; }
+    .search-box input:focus { outline: none; }
+    .new-case-btn { display: flex; align-items: center; gap: 0.375rem; padding: 0.5rem 1rem; background: var(--primary-600); color: white; border: none; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stat-card { background: white; border-radius: 12px; padding: 1.25rem; display: flex; align-items: center; gap: 0.75rem; }
+    .stat-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--primary-50); color: var(--primary-600); display: flex; align-items: center; justify-content: center; }
+    .stat-icon.active { background: #d1fae5; color: var(--success); }
+    .stat-value { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+    .stat-label { font-size: 0.8125rem; color: var(--slate-500); }
+    .cases-list { background: white; border-radius: 12px; padding: 1.25rem; }
+    .cases-list h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; }
+    .case-card { padding: 1rem; border: 1px solid var(--slate-200); border-radius: 10px; margin-bottom: 0.75rem; cursor: pointer; transition: all 0.2s; }
+    .case-card:hover { border-color: var(--primary-300); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .case-card-header { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
+    .case-info h3 { font-size: 0.9375rem; font-weight: 600; }
+    .case-type { font-size: 0.75rem; color: var(--slate-500); }
+    .case-status { padding: 0.125rem 0.5rem; border-radius: 100px; font-size: 0.6875rem; font-weight: 500; }
+    .case-status.active { background: #d1fae5; color: #059669; }
+    .case-summary { font-size: 0.8125rem; color: var(--slate-600); margin-bottom: 0.5rem; line-height: 1.5; }
+    .case-card-footer { display: flex; justify-content: space-between; align-items: center; }
+    .case-meta { font-size: 0.75rem; color: var(--slate-500); }
+    .case-progress { display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; }
+    .mini-progress { width: 50px; height: 4px; background: var(--slate-200); border-radius: 2px; overflow: hidden; }
+    .mini-progress-fill { height: 100%; background: var(--primary-500); }
+    
+    /* Case Detail */
+    .case-detail { background: white; border-radius: 12px; overflow: hidden; }
+    .case-detail-header { padding: 1.25rem; border-bottom: 1px solid var(--slate-200); }
+    .back-btn { background: none; border: none; color: var(--slate-500); font-size: 0.8125rem; cursor: pointer; margin-bottom: 0.75rem; display: block; }
+    .case-title-section { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .case-title-section h2 { font-size: 1.25rem; font-weight: 700; }
+    .case-id { font-size: 0.75rem; color: var(--slate-500); font-family: monospace; }
+    .case-tabs { display: flex; border-bottom: 1px solid var(--slate-200); padding: 0 1rem; background: var(--slate-50); overflow-x: auto; }
+    .tab { padding: 0.75rem 1rem; border: none; background: none; font-size: 0.875rem; color: var(--slate-500); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+    .tab.active { color: var(--primary-600); border-bottom-color: var(--primary-600); }
+    .tab-content { padding: 1.25rem; }
+    .overview-content { display: grid; gap: 1rem; }
+    .info-card { background: var(--slate-50); border-radius: 10px; padding: 1rem; }
+    .info-card h3 { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.5rem; }
+    .info-card p { font-size: 0.875rem; line-height: 1.6; }
+    .progress-bar { height: 6px; background: var(--slate-200); border-radius: 3px; overflow: hidden; margin-bottom: 0.375rem; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary-500), var(--primary-600)); }
+    .progress-text { font-size: 0.75rem; color: var(--slate-600); }
+    .info-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+    .info-category-card { background: var(--slate-50); border-radius: 10px; padding: 1rem; }
+    .category-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+    .category-header h3 { font-size: 0.875rem; font-weight: 600; }
+    .status-badge { padding: 0.125rem 0.375rem; border-radius: 4px; font-size: 0.625rem; font-weight: 500; }
+    .status-badge.status-complete { background: #d1fae5; color: #059669; }
+    .status-badge.status-partial { background: #fef3c7; color: #d97706; }
+    .status-badge.status-incomplete { background: var(--slate-200); color: var(--slate-500); }
+    .field-item { padding: 0.375rem 0; border-bottom: 1px solid var(--slate-200); }
+    .field-item:last-child { border-bottom: none; }
+    .field-label { font-size: 0.6875rem; color: var(--slate-500); }
+    .field-value { font-size: 0.8125rem; }
+    .notebook-content { max-width: 700px; }
+    .notebook-description { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem; background: linear-gradient(135deg, var(--primary-50), #ede9fe); border-radius: 10px; margin-bottom: 0.75rem; font-size: 0.875rem; }
+    .notebook-suggestions { display: flex; gap: 0.375rem; margin-bottom: 0.75rem; }
+    .notebook-suggestions button { padding: 0.375rem 0.625rem; background: var(--slate-100); border: 1px solid var(--slate-200); border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .notebook-chat { background: var(--slate-50); border-radius: 10px; padding: 0.75rem; min-height: 150px; max-height: 300px; overflow-y: auto; margin-bottom: 0.75rem; }
+    .notebook-message { margin-bottom: 0.75rem; }
+    .notebook-message.user { text-align: right; }
+    .notebook-message.user .message-text { display: inline-block; background: var(--primary-600); color: white; padding: 0.5rem 0.75rem; border-radius: 10px; text-align: left; font-size: 0.875rem; }
+    .notebook-message.assistant { display: flex; gap: 0.5rem; }
+    .notebook-message .message-icon { width: 28px; height: 28px; background: linear-gradient(135deg, var(--primary-500), #7c3aed); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: white; flex-shrink: 0; }
+    .notebook-message.assistant .message-text { background: white; padding: 0.75rem; border-radius: 10px; font-size: 0.875rem; line-height: 1.6; white-space: pre-wrap; }
+    .notebook-input { display: flex; gap: 0.375rem; }
+    .notebook-input input { flex: 1; padding: 0.625rem 0.75rem; border: 1px solid var(--slate-200); border-radius: 8px; font-size: 0.875rem; }
+    .notebook-input input:focus { outline: none; border-color: var(--primary-400); }
+    .notebook-input button { padding: 0.625rem 0.875rem; background: var(--primary-600); color: white; border: none; border-radius: 8px; cursor: pointer; }
+    .documents-content { max-width: 800px; }
+    .doc-types-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+    .doc-type-card { background: var(--slate-50); border: 2px solid var(--slate-200); border-radius: 10px; padding: 1rem; cursor: pointer; text-align: center; transition: all 0.2s; }
+    .doc-type-card:hover { border-color: var(--primary-300); background: var(--primary-50); }
+    .doc-type-card.selected { border-color: var(--primary-500); background: var(--primary-50); }
+    .doc-icon { font-size: 1.5rem; margin-bottom: 0.375rem; display: block; }
+    .doc-type-card h4 { font-size: 0.8125rem; font-weight: 600; }
+    .generated-doc-section { background: var(--slate-50); border-radius: 10px; overflow: hidden; }
+    .doc-header { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; background: white; border-bottom: 1px solid var(--slate-200); }
+    .doc-header h3 { font-size: 0.9375rem; font-weight: 600; }
+    .action-btn { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.375rem 0.625rem; background: white; border: 1px solid var(--slate-200); border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .doc-preview { padding: 1rem; max-height: 350px; overflow-y: auto; }
+    .doc-preview pre { white-space: pre-wrap; font-family: var(--font-sans); font-size: 0.8125rem; line-height: 1.7; }
+    .spinner { width: 32px; height: 32px; border: 3px solid var(--slate-200); border-top-color: var(--primary-600); border-radius: 50%; animation: spin 1s linear infinite; margin: 2rem auto; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .history-content h3 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.75rem; }
+    .chat-history { background: var(--slate-50); border-radius: 10px; padding: 0.75rem; }
+    .history-message { margin-bottom: 0.75rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--slate-200); }
+    .history-message:last-child { border-bottom: none; }
+    .message-role { font-size: 0.6875rem; font-weight: 600; color: var(--slate-500); text-transform: uppercase; margin-bottom: 0.125rem; display: block; }
+    .history-message.user .message-role { color: var(--primary-600); }
+    .history-message p { font-size: 0.875rem; line-height: 1.5; }
+    .no-history { text-align: center; color: var(--slate-500); padding: 1.5rem; font-size: 0.875rem; }
+    
+    @media (max-width: 768px) {
+      .dashboard-sidebar { display: none; }
+      .dashboard-main { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef, createContext, useContext } = React;
+
+    // AI応答生成
+    const generateAIResponse = async (messages, context = 'consultation') => {
+      await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 700));
+      const lastMessage = messages[messages.length - 1]?.content?.toLowerCase() || '';
+      if (context === 'consultation') {
+        return generateConsultationResponse(lastMessage);
+      }
+      return generateNotebookResponse(lastMessage);
+    };
+
+    const generateConsultationResponse = (message) => {
+      const responses = [
+        { keywords: ['事故', '衝突', 'ぶつかった', '追突', '接触'], response: `事故に遭われたとのこと、大変でしたね。お気持ちお察しします。\n\nまず確認させてください。お怪我はありませんか？\n\nもしお怪我がある場合は、軽い症状でも必ず病院で診察を受けてください。交通事故の怪我は後から症状が出ることも多いです。\n\n事故の状況を詳しくお聞かせいただけますか？\n・いつ頃の事故でしたか？\n・どのような場所で起きましたか？（交差点、駐車場など）` },
+        { keywords: ['怪我', 'けが', 'むちうち', '痛い', '通院', '病院'], response: `通院されているとのこと、治療に専念してください。\n\n損害賠償請求において重要な情報を確認させてください。\n\n1. 診断名は何ですか？（例：頸椎捻挫、打撲など）\n2. 通院頻度はどのくらいですか？\n3. 仕事への影響はありますか？（休業されていますか？）\n\nこれらの情報は、慰謝料や休業損害の算定に重要です。\n\n診断書と診療報酬明細書は必ず保管しておいてください。後の請求で必要になります。` },
+        { keywords: ['保険', '示談', '賠償', '金額', '提示'], response: `保険会社から示談金の提示があったのですね。\n\n重要なポイントをお伝えします。\n\nすぐに示談に応じないでください。保険会社の提示額は、多くの場合、適正な賠償額より低い傾向があります。\n\n確認させてください。\n1. 提示された金額はいくらですか？\n2. 内訳の説明はありましたか？\n3. 治療は終了していますか？\n\n特に治療中の場合は、示談は治療終了後に行うことをお勧めします。` },
+        { keywords: ['過失', '割合', '責任'], response: `過失割合についてですね。\n\n過失割合は、事故状況によって判例で基準が定められています。\n\n確認させてください。\n1. 事故はどのような状況で起きましたか？\n2. 信号はありましたか？信号の色は？\n3. どちらが直進で、どちらが右折/左折でしたか？\n\nこれらの情報から、おおよその過失割合の目安をお伝えできます。` },
+        { keywords: ['こんにちは', 'はじめまして', 'よろしく'], response: `こんにちは。交通事故事案相談ボットです。\n\n交通事故に関するご相談を承ります。どのようなことでお困りですか？\n\n例えば、\n・事故に遭ったがどうすればいいか分からない\n・保険会社から示談金を提示されたが妥当か分からない\n・怪我の治療中だが、今後の流れを知りたい\n\nなどがあればお気軽にお話しください。` }
+      ];
+      for (const item of responses) {
+        if (item.keywords.some(keyword => message.includes(keyword))) {
+          return item.response;
+        }
+      }
+      return `ありがとうございます。もう少し詳しくお聞かせいただけますか？\n\n特に以下の点について教えていただけると、より適切なアドバイスができます。\n\n・事故の発生日時と場所\n・事故の状況\n・お怪我の有無\n・保険会社との交渉状況\n\nどんなことでもお気軽にお話しください。`;
+    };
+
+    const generateNotebookResponse = (message) => {
+      if (message.includes('過失')) {
+        return `【過失割合分析】\n\n本件の事故状況を分析します。\n\n■ 事実関係\n信号機のある交差点において、当方が直進中、対向車線から右折してきた相手方車両と衝突した事故です。\n\n■ 法的評価\n【基本過失割合】直進車 0 : 右折車 100\n（別冊判例タイムズ38号参照）\n\n■ 結論\n現時点の情報では、0:100の主張が妥当と考えます。`;
+      }
+      if (message.includes('損害') || message.includes('賠償')) {
+        return `【損害賠償額分析】\n\n■ 物的損害\n・車両修理費：850,000円\n\n■ 人身損害\n【弁護士基準】\n・傷害慰謝料：通院3ヶ月の場合 約53万円\n・休業損害：実収入に基づき算定\n\n■ 保険会社提示額との比較\n提示額150万円は、適正額を下回る可能性が高いです。`;
+      }
+      return `【事案分析】\n\n■ 事案概要\n・事故日：2024年12月15日\n・事故場所：東京都渋谷区代々木交差点\n\n【分析可能な項目】\n・過失割合の分析\n・損害賠償額の試算\n・証拠資料の評価\n\nどのような点について分析が必要でしょうか？`;
+    };
+
+    const generateDocumentContent = (docType, caseData) => {
+      const today = `令和${new Date().getFullYear() - 2018}年${new Date().getMonth() + 1}月${new Date().getDate()}日`;
+      const templates = {
+        demandLetter: `内容証明郵便\n\n${today}\n\n相手方 殿\n\n通知人\n\n損害賠償請求書\n\n私は、下記交通事故により損害を被りましたので、損害賠償金の支払いを請求いたします。\n\n記\n\n１　事故の表示\n２　請求金額\n３　支払期限：本書面到達後14日以内\n\n以上`,
+        complaint: `訴状\n\n${today}\n\n○○地方裁判所 御中\n\n請求の趣旨\n被告は原告に対し、金○○○万円を支払え。\n\n以上`,
+        settlement: `示談書\n\n${today}\n\n第１条　示談金：金○○○万円\n第２条　清算条項`,
+      };
+      return templates[docType] || '書面を生成できませんでした。';
+    };
+
+    // 定義
+    const INFO_CATEGORIES = {
+      basic: { title: '基本情報', fields: ['事故日時', '事故場所'] },
+      parties: { title: '当事者情報', fields: ['相談者氏名', '相手方氏名'] },
+      injury: { title: '人身被害', fields: ['怪我の有無', '通院状況'] },
+      insurance: { title: '保険状況', fields: ['相手方保険', '提示額'] }
+    };
+
+    const DOCUMENT_TYPES = {
+      demandLetter: { title: '内容証明', icon: '📄' },
+      complaint: { title: '訴状', icon: '⚖️' },
+      settlement: { title: '示談書', icon: '🤝' }
+    };
+
+    const SAMPLE_CASE = {
+      id: 'CASE-2024-001',
+      client_name: '田中 太郎',
+      status: 'active',
+      case_type: '人身事故（被害者）',
+      accident_date: '2024年12月15日',
+      summary: '交差点での右折車との衝突事故。頸椎捻挫により通院中。示談金150万円の提示あり。',
+      completeness: 85,
+      collected_info: {
+        basic: { status: 'complete', data: { '事故日時': '2024年12月15日', '事故場所': '渋谷区代々木交差点' }},
+        parties: { status: 'complete', data: { '相談者氏名': '田中 太郎', '相手方氏名': '鈴木 一郎' }},
+        injury: { status: 'complete', data: { '怪我の有無': 'あり', '通院状況': '週2回' }},
+        insurance: { status: 'complete', data: { '相手方保険': '損保ジャパン', '提示額': '150万円' }}
+      },
+      chatHistory: [{ role: 'user', content: '交差点で事故に遭いました。' }, { role: 'assistant', content: '大変でしたね。お怪我の状況を教えてください。' }]
+    };
+
+    // アイコン
+    const Icons = {
+      Mic: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>,
+      Send: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>,
+      Upload: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>,
+      FileText: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
+      Users: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>,
+      MessageSquare: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>,
+      Search: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+      ChevronRight: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>,
+      Home: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>,
+      Settings: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/></svg>,
+      Car: () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"/><circle cx="6.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>,
+      Copy: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
+      Sparkles: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>,
+      Plus: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+      LogOut: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
+      X: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+      Stop: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    };
+
+    // 認証
+    const AuthContext = createContext(null);
+    const AuthProvider = ({ children }) => {
+      const [user, setUser] = useState(null);
+      const login = (email, password) => {
+        if (email === 'demo@lawfirm.jp' && password === 'demo1234') {
+          const userData = { id: '1', email, name: '山本 弁護士', role: 'lawyer' };
+          setUser(userData);
+          return userData;
+        }
+        throw new Error('認証エラー');
+      };
+      const logout = () => setUser(null);
+      return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+    };
+    const useAuth = () => useContext(AuthContext);
+
+    // 音声入力モーダル
+    const VoiceInputModal = ({ isOpen, onClose, onResult }) => {
+      const [status, setStatus] = useState('idle');
+      const [transcript, setTranscript] = useState('');
+      const [interimTranscript, setInterimTranscript] = useState('');
+      const [errorMessage, setErrorMessage] = useState('');
+      const recognitionRef = useRef(null);
+
+      const startListening = () => {
+        setTranscript('');
+        setInterimTranscript('');
+        setErrorMessage('');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          setStatus('error');
+          setErrorMessage('お使いのブラウザは音声認識に対応していません。');
+          return;
+        }
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.lang = 'ja-JP';
+          recognition.interimResults = true;
+          recognition.continuous = true;
+          recognitionRef.current = recognition;
+          recognition.onstart = () => setStatus('listening');
+          recognition.onresult = (event) => {
+            let interim = '', final = '';
+            for (let i = 0; i < event.results.length; i++) {
+              if (event.results[i].isFinal) final += event.results[i][0].transcript;
+              else interim += event.results[i][0].transcript;
+            }
+            setTranscript(final);
+            setInterimTranscript(interim);
+          };
+          recognition.onerror = (event) => {
+            setStatus('error');
+            const errors = { 'not-allowed': 'マイクへのアクセスが許可されていません。', 'no-speech': '音声が検出されませんでした。', 'audio-capture': 'マイクが見つかりません。' };
+            setErrorMessage(errors[event.error] || `エラー: ${event.error}`);
+          };
+          recognition.onend = () => { if (status === 'listening') setStatus('idle'); };
+          recognition.start();
+        } catch (error) {
+          setStatus('error');
+          setErrorMessage('音声認識の開始に失敗しました。');
+        }
+      };
+
+      const stopListening = () => {
+        if (recognitionRef.current) { recognitionRef.current.stop(); recognitionRef.current = null; }
+        setStatus('idle');
+      };
+
+      const handleConfirm = () => {
+        const finalText = (transcript + interimTranscript).trim();
+        if (finalText) onResult(finalText);
+        handleClose();
+      };
+
+      const handleClose = () => {
+        stopListening();
+        setTranscript('');
+        setInterimTranscript('');
+        setErrorMessage('');
+        setStatus('idle');
+        onClose();
+      };
+
+      useEffect(() => { if (!isOpen) stopListening(); }, [isOpen]);
+
+      if (!isOpen) return null;
+      const displayText = transcript + interimTranscript;
+
+      return (
+        <div className="voice-modal-overlay" onClick={handleClose}>
+          <div className="voice-modal" onClick={e => e.stopPropagation()}>
+            <button className="voice-modal-close" onClick={handleClose}><Icons.X /></button>
+            <div className="voice-modal-content">
+              <div className={`voice-icon ${status === 'listening' ? 'listening' : ''} ${status === 'error' ? 'error' : ''}`}>
+                <Icons.Mic />
+                {status === 'listening' && <div className="pulse-rings"><div className="pulse-ring"></div><div className="pulse-ring"></div><div className="pulse-ring"></div></div>}
+              </div>
+              <h3>{status === 'listening' ? '音声を認識中...' : status === 'error' ? 'エラー' : '音声入力'}</h3>
+              {status === 'error' ? <p className="error-text">{errorMessage}</p> : (
+                <div className="transcript-area">
+                  {displayText ? <p className="transcript-text">{transcript}<span className="interim">{interimTranscript}</span></p> : <p className="transcript-placeholder">{status === 'listening' ? 'お話しください...' : '録音開始ボタンを押してください'}</p>}
+                </div>
+              )}
+              <div className="voice-modal-actions">
+                {status === 'error' ? (<><button className="btn-secondary" onClick={handleClose}>閉じる</button><button className="btn-primary" onClick={startListening}>再試行</button></>) : status === 'listening' ? (<><button className="btn-stop" onClick={stopListening}><Icons.Stop /> 停止</button>{displayText && <button className="btn-primary" onClick={handleConfirm}>送信</button>}</>) : (<><button className="btn-secondary" onClick={handleClose}>キャンセル</button><button className="btn-primary" onClick={startListening}><Icons.Mic /> 録音開始</button>{displayText && <button className="btn-confirm" onClick={handleConfirm}>送信</button>}</>)}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ログイン画面
+    const LoginPage = ({ onSwitchToClient }) => {
+      const { login } = useAuth();
+      const [email, setEmail] = useState('demo@lawfirm.jp');
+      const [password, setPassword] = useState('demo1234');
+      const [error, setError] = useState('');
+      const handleSubmit = (e) => { e.preventDefault(); try { login(email, password); } catch (err) { setError(err.message); } };
+      return (
+        <div className="login-page">
+          <div className="login-card">
+            <div className="login-header"><Icons.Car /><h1>交通事故事案相談ボット</h1><p>弁護士管理画面</p></div>
+            <form onSubmit={handleSubmit}>
+              <div className="form-group"><label>メールアドレス</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
+              <div className="form-group"><label>パスワード</label><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+              {error && <div className="error-message">{error}</div>}
+              <button type="submit" className="submit-btn">ログイン</button>
+            </form>
+            <div className="login-footer"><button onClick={onSwitchToClient}>相談者向け画面へ →</button></div>
+            <div className="demo-info"><p>デモアカウント</p><code>demo@lawfirm.jp / demo1234</code></div>
+          </div>
+        </div>
+      );
+    };
+
+    // クライアントチャット
+    const ClientChatUI = ({ onSwitchView }) => {
+      const [messages, setMessages] = useState([{ role: 'assistant', content: 'こんにちは。交通事故事案相談ボットです。\n\n交通事故に関するご相談を承ります。事故の状況や被害について、できるだけ詳しくお聞かせください。\n\nチャットで入力、またはマイクボタンで音声入力ができます。' }]);
+      const [inputValue, setInputValue] = useState('');
+      const [isProcessing, setIsProcessing] = useState(false);
+      const [showVoiceModal, setShowVoiceModal] = useState(false);
+      const messagesEndRef = useRef(null);
+
+      useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+      const handleSend = async (text = inputValue) => {
+        if (!text.trim()) return;
+        const userMessage = { role: 'user', content: text };
+        setMessages(prev => [...prev, userMessage]);
+        setInputValue('');
+        setIsProcessing(true);
+        try {
+          const response = await generateAIResponse([...messages, userMessage], 'consultation');
+          setMessages(prev => [...prev, { role: 'assistant', content: response }]);
+        } catch { setMessages(prev => [...prev, { role: 'assistant', content: 'エラーが発生しました。' }]); }
+        finally { setIsProcessing(false); }
+      };
+
+      const handleKeyPress = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
+
+      return (
+        <div className="client-chat-container">
+          <div className="client-chat-header"><div className="header-content"><div className="header-logo"><Icons.Car /><span>交通事故事案相談ボット</span></div><button className="switch-view-btn" onClick={onSwitchView}>弁護士管理画面へ<Icons.ChevronRight /></button></div></div>
+          <div className="chat-messages">
+            {messages.map((msg, idx) => (<div key={idx} className={`message ${msg.role}`}>{msg.role === 'assistant' && <div className="message-avatar"><Icons.Sparkles /></div>}<div className="message-content"><div className="message-text">{msg.content}</div></div></div>))}
+            {isProcessing && <div className="message assistant"><div className="message-avatar"><Icons.Sparkles /></div><div className="message-content"><div className="typing-indicator"><span></span><span></span><span></span></div></div></div>}
+            <div ref={messagesEndRef} />
+          </div>
+          <div className="chat-input-area">
+            <div className="input-container">
+              <textarea value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyPress={handleKeyPress} placeholder="事故の状況をお聞かせください..." rows={1} />
+              <button className="voice-btn" onClick={() => setShowVoiceModal(true)}><Icons.Mic /></button>
+              <button className="send-btn" onClick={() => handleSend()} disabled={!inputValue.trim()}><Icons.Send /></button>
+            </div>
+            <div className="input-hint"><span>Enterで送信 • マイクボタンで音声入力</span></div>
+          </div>
+          <VoiceInputModal isOpen={showVoiceModal} onClose={() => setShowVoiceModal(false)} onResult={(text) => handleSend(text)} />
+        </div>
+      );
+    };
+
+    // 弁護士ダッシュボード
+    const LawyerDashboard = ({ onSwitchView }) => {
+      const { user, logout } = useAuth();
+      const [cases] = useState([SAMPLE_CASE]);
+      const [selectedCase, setSelectedCase] = useState(null);
+      const [activeTab, setActiveTab] = useState('overview');
+      const [notebookQuery, setNotebookQuery] = useState('');
+      const [notebookMessages, setNotebookMessages] = useState([]);
+      const [selectedDocType, setSelectedDocType] = useState(null);
+      const [generatedDoc, setGeneratedDoc] = useState(null);
+
+      const handleNotebookQuery = async () => {
+        if (!notebookQuery.trim()) return;
+        setNotebookMessages(prev => [...prev, { role: 'user', content: notebookQuery }]);
+        const q = notebookQuery;
+        setNotebookQuery('');
+        const response = await generateAIResponse([{ role: 'user', content: q }], 'notebook');
+        setNotebookMessages(prev => [...prev, { role: 'assistant', content: response }]);
+      };
+
+      const handleGenerateDocument = async (docType) => {
+        setSelectedDocType(docType);
+        await new Promise(r => setTimeout(r, 1000));
+        setGeneratedDoc(generateDocumentContent(docType, selectedCase));
+      };
+
+      const getStatusColor = (status) => status === 'complete' ? 'status-complete' : status === 'partial' ? 'status-partial' : 'status-incomplete';
+
+      const CaseDetailView = () => (
+        <div className="case-detail">
+          <div className="case-detail-header"><button className="back-btn" onClick={() => { setSelectedCase(null); setNotebookMessages([]); setGeneratedDoc(null); }}>← 戻る</button><div className="case-title-section"><h2>{selectedCase.client_name}</h2><span className="case-id">{selectedCase.id}</span></div></div>
+          <div className="case-tabs">{['overview', 'info', 'notebook', 'documents', 'history'].map(tab => (<button key={tab} className={`tab ${activeTab === tab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>{{ overview: '概要', info: '情報', notebook: 'AI分析', documents: '書面', history: '履歴' }[tab]}</button>))}</div>
+          <div className="tab-content">
+            {activeTab === 'overview' && <div className="overview-content"><div className="info-card"><h3>事案サマリー</h3><p>{selectedCase.summary}</p></div><div className="info-card"><h3>進捗</h3><div className="progress-bar"><div className="progress-fill" style={{ width: `${selectedCase.completeness}%` }} /></div><span className="progress-text">{selectedCase.completeness}%</span></div></div>}
+            {activeTab === 'info' && <div className="info-content">{Object.entries(INFO_CATEGORIES).map(([key, cat]) => { const catData = selectedCase.collected_info?.[key]; return (<div key={key} className="info-category-card"><div className="category-header"><h3>{cat.title}</h3><span className={`status-badge ${getStatusColor(catData?.status)}`}>{catData?.status === 'complete' ? '完了' : '一部'}</span></div><div className="category-fields">{cat.fields.map(field => (<div key={field} className="field-item"><span className="field-label">{field}</span><span className="field-value">{catData?.data?.[field] || '—'}</span></div>))}</div></div>); })}</div>}
+            {activeTab === 'notebook' && <div className="notebook-content"><div className="notebook-description"><Icons.Sparkles /><p>AIに質問して分析</p></div><div className="notebook-suggestions"><button onClick={() => setNotebookQuery('過失割合は？')}>過失割合</button><button onClick={() => setNotebookQuery('賠償額は？')}>賠償額</button></div><div className="notebook-chat">{notebookMessages.map((msg, idx) => (<div key={idx} className={`notebook-message ${msg.role}`}>{msg.role === 'assistant' && <div className="message-icon"><Icons.Sparkles /></div>}<div className="message-text">{msg.content}</div></div>))}</div><div className="notebook-input"><input value={notebookQuery} onChange={(e) => setNotebookQuery(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleNotebookQuery()} placeholder="質問..." /><button onClick={handleNotebookQuery}><Icons.Send /></button></div></div>}
+            {activeTab === 'documents' && <div className="documents-content"><div className="doc-types-grid">{Object.entries(DOCUMENT_TYPES).map(([key, doc]) => (<div key={key} className={`doc-type-card ${selectedDocType === key ? 'selected' : ''}`} onClick={() => handleGenerateDocument(key)}><span className="doc-icon">{doc.icon}</span><h4>{doc.title}</h4></div>))}</div>{generatedDoc && <div className="generated-doc-section"><div className="doc-header"><h3>{DOCUMENT_TYPES[selectedDocType]?.title}</h3><button className="action-btn" onClick={() => navigator.clipboard.writeText(generatedDoc)}><Icons.Copy /></button></div><div className="doc-preview"><pre>{generatedDoc}</pre></div></div>}</div>}
+            {activeTab === 'history' && <div className="history-content"><h3>履歴</h3><div className="chat-history">{selectedCase.chatHistory?.map((msg, idx) => (<div key={idx} className={`history-message ${msg.role}`}><span className="message-role">{msg.role === 'user' ? '相談者' : 'AI'}</span><p>{msg.content}</p></div>))}</div></div>}
+          </div>
+        </div>
+      );
+
+      return (
+        <div className="lawyer-dashboard">
+          <div className="dashboard-sidebar">
+            <div className="sidebar-header"><Icons.Car /><span>管理画面</span></div>
+            <nav className="sidebar-nav"><a href="#" className="nav-item active"><Icons.Home /><span>ダッシュボード</span></a><a href="#" className="nav-item"><Icons.Users /><span>ケース</span></a><a href="#" className="nav-item"><Icons.FileText /><span>書面</span></a><a href="#" className="nav-item"><Icons.Settings /><span>設定</span></a></nav>
+            <div className="sidebar-user"><div className="user-info"><span className="user-name">{user?.name}</span></div><button className="logout-btn" onClick={logout}><Icons.LogOut /></button></div>
+            <div className="sidebar-footer"><button className="switch-view-btn" onClick={onSwitchView}>相談者画面へ</button></div>
+          </div>
+          <div className="dashboard-main">
+            {selectedCase ? <CaseDetailView /> : (<><div className="main-header"><h1>ケース管理</h1><div className="header-actions"><div className="search-box"><Icons.Search /><input placeholder="検索..." /></div><button className="new-case-btn"><Icons.Plus /> 新規</button></div></div><div className="stats-grid"><div className="stat-card"><div className="stat-icon"><Icons.Users /></div><div className="stat-info"><span className="stat-value">{cases.length}</span><span className="stat-label">ケース</span></div></div><div className="stat-card"><div className="stat-icon active"><Icons.MessageSquare /></div><div className="stat-info"><span className="stat-value">{cases.filter(c => c.status === 'active').length}</span><span className="stat-label">対応中</span></div></div></div><div className="cases-list"><h2>ケース一覧</h2>{cases.map(c => (<div key={c.id} className="case-card" onClick={() => setSelectedCase(c)}><div className="case-card-header"><div className="case-info"><h3>{c.client_name}</h3><span className="case-type">{c.case_type}</span></div><span className={`case-status ${c.status}`}>対応中</span></div><p className="case-summary">{c.summary}</p><div className="case-card-footer"><span className="case-meta">事故日：{c.accident_date}</span><div className="case-progress"><div className="mini-progress"><div className="mini-progress-fill" style={{ width: `${c.completeness}%` }} /></div><span>{c.completeness}%</span></div></div></div>))}</div></>)}
+          </div>
+        </div>
+      );
+    };
+
+    // メインアプリ
+    function App() {
+      const [view, setView] = useState('client');
+      return (
+        <AuthProvider>
+          <AppContent view={view} setView={setView} />
+        </AuthProvider>
+      );
+    }
+
+    function AppContent({ view, setView }) {
+      const { user } = useAuth();
+      if (view === 'lawyer' && !user) return <LoginPage onSwitchToClient={() => setView('client')} />;
+      return view === 'client' ? <ClientChatUI onSwitchView={() => setView('lawyer')} /> : <LawyerDashboard onSwitchView={() => setView('client')} />;
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
